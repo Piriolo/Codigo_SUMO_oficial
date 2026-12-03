@@ -78,3 +78,6 @@ rel_path
 
 # Tests configuration loading vebosity
 verbose
+
+# Tests configuration paths outside the Windows legacy code page.
+unicode_configuration_path
