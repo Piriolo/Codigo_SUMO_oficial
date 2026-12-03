@@ -2377,13 +2377,11 @@ NIImporter_OpenStreetMap::EdgesHandler::myStartElement(int element, const SUMOSA
             interpretLaneUse(value, SVC_PASSENGER, false);
             interpretLaneUse(value, SVC_PRIVATE, false);
         } else if (key == "bus:lanes") {
-            myUnsuffixedLaneUse.push_back({value, SVC_BUS, true});
+            myBusLaneUse = value;
         } else if (key == "bus:lanes:forward") {
-            interpretLaneUse(value, SVC_BUS, true);
-            myCurrentEdge->myDirForward.hasBusSpec = true;
+            myBusLaneUseForward = value;
         } else if (key == "bus:lanes:backward") {
-            interpretLaneUse(value, SVC_BUS, false);
-            myCurrentEdge->myDirBackward.hasBusSpec = true;
+            myBusLaneUseBackward = value;
         } else if (key == "psv:lanes") {
             myUnsuffixedLaneUse.push_back({value, SVC_BUS, true});
             myUnsuffixedLaneUse.push_back({value, SVC_TAXI, true});
@@ -2560,7 +2558,8 @@ NIImporter_OpenStreetMap::EdgesHandler::interpretPlacement(const std::string& va
 
 
 void
-NIImporter_OpenStreetMap::EdgesHandler::interpretLaneUse(const std::string& value, SUMOVehicleClass svc, const bool forward) const {
+NIImporter_OpenStreetMap::EdgesHandler::interpretLaneUse(const std::string& value, SUMOVehicleClass svc,
+        bool forward, bool overrideExisting) const {
     const std::vector<std::string> values = StringTokenizer(value, "|").getVector();
     std::vector<bool>& designated = forward ? myCurrentEdge->myDesignatedLaneForward : myCurrentEdge->myDesignatedLaneBackward;
     std::vector<SVCPermissions>& allowed = forward ? myCurrentEdge->myAllowedLaneForward : myCurrentEdge->myAllowedLaneBackward;
@@ -2570,13 +2569,18 @@ NIImporter_OpenStreetMap::EdgesHandler::interpretLaneUse(const std::string& valu
     disallowed.resize(MAX2(disallowed.size(), values.size()), SVC_IGNORING);
     int i = 0;
     for (const std::string& val : values) {
-        if (val == "yes" || val == "permissive") {
+        const bool exclusive = val == "lane" || val == "designated";
+        if (exclusive || val == "yes" || val == "permissive") {
             allowed[i] |= svc;
-        } else if (val == "lane" || val == "designated") {
-            allowed[i] |= svc;
-            designated[i] = true;
+            designated[i] = designated[i] || exclusive;
+            if (overrideExisting) {
+                disallowed[i] &= ~svc;
+            }
         } else if (val == "no") {
             disallowed[i] |= svc;
+            if (overrideExisting) {
+                allowed[i] &= ~svc;
+            }
         } else {
             WRITE_WARNINGF(TL("Unknown lane use specifier '%' ignored for way '%'"), val, myCurrentEdge->id);
         }
@@ -2608,6 +2612,9 @@ NIImporter_OpenStreetMap::EdgesHandler::resetWayStaging() {
     myUnsuffixedWidthLanes.clear();
     myUnsuffixedTurnSigns.clear();
     myUnsuffixedLaneUse.clear();
+    myBusLaneUse.clear();
+    myBusLaneUseForward.clear();
+    myBusLaneUseBackward.clear();
     myUnsuffixedBusLanesCount = 0;
     myUnsuffixedBusLanesClasses = 0;
     myMaxSpeedExplicit = MAXSPEED_UNGIVEN;
@@ -2645,6 +2652,16 @@ NIImporter_OpenStreetMap::EdgesHandler::resolveEdgeTags() {
         if (entry.isBusOrPsv) {
             (reverseOneway ? dirBwd : dirFwd).hasBusSpec = true;
         }
+    }
+    const std::string& busForward = !myBusLaneUseForward.empty() || reverseOneway ? myBusLaneUseForward : myBusLaneUse;
+    const std::string& busBackward = !myBusLaneUseBackward.empty() || !reverseOneway ? myBusLaneUseBackward : myBusLaneUse;
+    if (!busForward.empty()) {
+        interpretLaneUse(busForward, SVC_BUS, true, true);
+        dirFwd.hasBusSpec = true;
+    }
+    if (!busBackward.empty()) {
+        interpretLaneUse(busBackward, SVC_BUS, false, true);
+        dirBwd.hasBusSpec = true;
     }
     if (myUnsuffixedBusLanesCount > 0) {
         auto applyBus = [&](Edge::DirLaneInfo& dir, int count) {
