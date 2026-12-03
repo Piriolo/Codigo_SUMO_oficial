@@ -486,7 +486,7 @@ TrafficLight::updateConstraints(const std::string& vehID, std::string tripId) {
                     const MSLink* link = edge->getLanes()[0]->getLinkTo(next->getLanes()[0]);
                     if (link != nullptr && link->getTLLogic() != nullptr) {
                         const MSRailSignal* s = dynamic_cast<const MSRailSignal*>(link->getTLLogic());
-                        onRoute[s].insert(curTripId);
+                        onRoute[s].insert(tripId == vehID ? vehID : curTripId);
                     }
                 }
             }
@@ -504,7 +504,7 @@ TrafficLight::updateConstraints(const std::string& vehID, std::string tripId) {
                 const MSLink* link = edge->getLanes()[0]->getLinkTo(next->getLanes()[0]);
                 if (link != nullptr && link->getTLLogic() != nullptr) {
                     const MSRailSignal* s = dynamic_cast<const MSRailSignal*>(link->getTLLogic());
-                    onRoute[s].insert(curTripId);
+                    onRoute[s].insert(tripId == vehID ? vehID : curTripId);
                 }
             }
         }
@@ -778,7 +778,7 @@ TrafficLight::getVehicleByTripId(const std::string tripOrVehID) {
             return veh;
         }
     }
-    return nullptr;
+    return c.getVehicle(tripOrVehID);
 }
 
 
